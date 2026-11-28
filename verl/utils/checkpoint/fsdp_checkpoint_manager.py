@@ -139,6 +139,7 @@ class FSDPCheckpointManager(BaseCheckpointManager):
                 self.model.load_state_dict(model_state_dict)
                 log_with_rank(f"Loaded model from {remote_model_path}", rank=self.rank, logger=logger)
 
+            configured_lrs = [pg['lr'] for pg in self.optimizer.param_groups] if self.optimizer is not None else []
             if self.should_load_optimizer:
                 remote_optim_path = os.path.join(local_path, f"optim_world_size_{self.world_size}_rank_{self.rank}.pt")
                 local_optim_path = copy_to_local(remote_optim_path)
@@ -162,6 +163,17 @@ class FSDPCheckpointManager(BaseCheckpointManager):
             if lr_scheduler_state_dict is not None and self.lr_scheduler is not None:
                 self.lr_scheduler.load_state_dict(lr_scheduler_state_dict)
                 log_with_rank(f"Loaded lr_scheduler from {remote_extra_state_path}", rank=self.rank, logger=logger)
+
+        if os.environ.get("SOD_OVERRIDE_RESUME_LR", "1") == "1" and self.optimizer is not None and configured_lrs:
+            for pg, target_lr in zip(self.optimizer.param_groups, configured_lrs):
+                pg["lr"] = target_lr
+                pg["initial_lr"] = target_lr
+            if self.lr_scheduler is not None:
+                if hasattr(self.lr_scheduler, "base_lrs"):
+                    self.lr_scheduler.base_lrs = list(configured_lrs)
+                if hasattr(self.lr_scheduler, "_last_lr"):
+                    self.lr_scheduler._last_lr = list(configured_lrs)
+            log_with_rank(f"Overrode resumed optimizer/lr_scheduler LR to {configured_lrs}", rank=self.rank, logger=logger)
 
         if self.rank == 0 and del_local_after_load:
             try:

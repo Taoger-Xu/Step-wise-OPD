@@ -1,0 +1,86 @@
+{
+  "root": "/home/jk/work/Step-wise-OPD",
+  "python": "/home/jk/miniconda3/envs/SOD/bin/python",
+  "student_model": "models/qwen3_0p6b_sft25_hf",
+  "teacher_model": "models/SOD-GRPO_teacher-4B",
+  "sft_checkpoint": "outputs/qwen3_0p6b/sft_checkpoints/global_step_25",
+  "output_dir": "outputs/qwen3_0p6b/sod_from_sft25",
+  "smoke_source": "outputs/qwen3_0p6b/smoke_20261106_212813",
+  "train_batch_size": 64,
+  "ppo_mini_batch_size": 16,
+  "responses_per_prompt": 16,
+  "max_prompt_length": 2560,
+  "max_response_length": 20480,
+  "max_turns": 16,
+  "epochs": 1,
+  "checkpoint_every": 2,
+  "keep_checkpoints": 3,
+  "validation_every": 10,
+  "validation_samples": 32,
+  "idle_timeout_seconds": 1800,
+  "attempt_timeout_seconds": 86400,
+  "profiles": [
+    {
+      "name": "aggressive",
+      "token_budget": 24576,
+      "sp": 4,
+      "tp": 1,
+      "gpu_memory_utilization": 0.65,
+      "max_num_seqs": 32,
+      "prefill_tokens": 4096,
+      "activation_offload": false
+    },
+    {
+      "name": "high",
+      "token_budget": 16384,
+      "sp": 4,
+      "tp": 1,
+      "gpu_memory_utilization": 0.6,
+      "max_num_seqs": 16,
+      "prefill_tokens": 4096,
+      "activation_offload": false
+    },
+    {
+      "name": "balanced",
+      "token_budget": 8192,
+      "sp": 4,
+      "tp": 2,
+      "gpu_memory_utilization": 0.55,
+      "max_num_seqs": 8,
+      "prefill_tokens": 2048,
+      "activation_offload": false
+    },
+    {
+      "name": "conservative",
+      "token_budget": 6144,
+      "sp": 4,
+      "tp": 4,
+      "gpu_memory_utilization": 0.5,
+      "max_num_seqs": 4,
+      "prefill_tokens": 1024,
+      "activation_offload": true
+    },
+    {
+      "name": "low_memory",
+      "token_budget": 3072,
+      "sp": 8,
+      "tp": 4,
+      "gpu_memory_utilization": 0.45,
+      "max_num_seqs": 2,
+      "prefill_tokens": 1024,
+      "activation_offload": true
+    },
+    {
+      "name": "low_memory_tp2",
+      "token_budget": 3072,
+      "sp": 8,
+      "tp": 2,
+      "gpu_memory_utilization": 0.45,
+      "max_num_seqs": 2,
+      "prefill_tokens": 512,
+      "activation_offload": true
+    }
+  ],
+  "initialization_timeout_seconds": 600,
+  "probe_max_allocated_gib": 21.0
+}

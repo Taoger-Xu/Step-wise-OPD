@@ -83,6 +83,49 @@ class HermesToolParser(ToolParser):
         self.tool_call_end_token: str = "</tool_call>"
         self.tool_call_regex = re.compile(r"<tool_call>(.*?)</tool_call>", re.DOTALL)
 
+    @staticmethod
+    def _parse_tool_call(match: str) -> dict:
+        if "<tool_call>" in match:
+            match = match.rsplit("<tool_call>", 1)[-1]
+        match = match.strip()
+        try:
+            return json.loads(match, strict=False)
+        except json.JSONDecodeError:
+            # Code arguments often contain backslashes that were not escaped by the model.
+            repaired = re.sub(r'\\u(?![0-9a-fA-F]{4})', r'\\\\u', match)
+            repaired = re.sub(r'\\(?!["\\/bfnrtu])', r'\\\\', repaired)
+            try:
+                return json.loads(repaired, strict=False)
+            except json.JSONDecodeError:
+                chars = []
+                in_string = False
+                escaped = False
+                for index, char in enumerate(repaired):
+                    if not in_string:
+                        chars.append(char)
+                        if char == '"':
+                            in_string = True
+                        continue
+
+                    if escaped:
+                        chars.append(char)
+                        escaped = False
+                    elif char == "\\":
+                        chars.append(char)
+                        escaped = True
+                    elif char == '"':
+                        next_index = index + 1
+                        while next_index < len(repaired) and repaired[next_index].isspace():
+                            next_index += 1
+                        if next_index == len(repaired) or repaired[next_index] in ",:}]":
+                            chars.append(char)
+                            in_string = False
+                        else:
+                            chars.append('\\"')
+                    else:
+                        chars.append(char)
+                return json.loads("".join(chars), strict=False)
+
     @rollout_trace_op
     async def extract_tool_calls(self, responses_ids: list[int]) -> tuple[str, list[FunctionCall]]:
         loop = asyncio.get_running_loop()
@@ -94,11 +137,21 @@ class HermesToolParser(ToolParser):
         function_calls = []
         for match in matches:
             try:
-                function_call = json.loads(match)
+                function_call = self._parse_tool_call(match)
                 name, arguments = function_call["name"], function_call["arguments"]
                 function_calls.append(FunctionCall(name=name, arguments=json.dumps(arguments, ensure_ascii=False)))
             except Exception as e:
-                logger.error(f"Failed to decode tool call: {e}")
+                # Fallback: recover code_interpreter payload when unescaped quotes/newlines break JSON
+                inner = match.rsplit("<tool_call>", 1)[-1].strip() if "<tool_call>" in match else match.strip()
+                m_code = re.search(r'"code"\s*:\s*"(.*)"\s*\}\s*\}\s*$', inner, re.DOTALL)
+                if m_code:
+                    raw_code = m_code.group(1)
+                    raw_code = raw_code.replace('\\n', '\n').replace('\\t', '\t').replace('\\"', '"').replace('\\\\', '\\')
+                    m_name = re.search(r'"name"\s*:\s*"([^"]+)"', inner)
+                    t_name = m_name.group(1) if m_name else "code_interpreter"
+                    function_calls.append(FunctionCall(name=t_name, arguments=json.dumps({"code": raw_code}, ensure_ascii=False)))
+                else:
+                    logger.error(f"Failed to decode tool call: {e}")
 
         # remaing text exclude tool call tokens
         content = self.tool_call_regex.sub("", text)

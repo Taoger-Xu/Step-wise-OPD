@@ -1,0 +1,40 @@
+{
+  "sft": {
+    "checkpoint_dir": "outputs/qwen3_0p6b/sft_checkpoints",
+    "total_steps": 115,
+    "aggressive": {
+      "micro_batch_per_gpu": 4,
+      "sequence_parallel": 4,
+      "cuda_memory_cap_gib": 22.5
+    },
+    "conservative": {
+      "micro_batch_per_gpu": 2,
+      "sequence_parallel": 4,
+      "cuda_memory_cap_gib": 22.5
+    }
+  },
+  "sod": {
+    "checkpoint_dir": "outputs/qwen3_0p6b/sod_from_sft_full",
+    "total_steps": 470,
+    "aggressive": {
+      "token_budget": 12288,
+      "sequence_parallel": 4,
+      "tensor_parallel": 4,
+      "gpu_memory_utilization": 0.85,
+      "max_num_seqs": 12,
+      "max_num_batched_tokens": 2048,
+      "activation_offload": true,
+      "cuda_memory_cap_gib": 22.5
+    },
+    "conservative": {
+      "token_budget": 12288,
+      "sequence_parallel": 4,
+      "tensor_parallel": 4,
+      "gpu_memory_utilization": 0.8,
+      "max_num_seqs": 10,
+      "max_num_batched_tokens": 2048,
+      "activation_offload": true,
+      "cuda_memory_cap_gib": 22.5
+    }
+  }
+}

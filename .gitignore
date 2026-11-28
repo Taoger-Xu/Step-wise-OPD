@@ -1,0 +1,10 @@
+/dataset/
+/models/
+/.local_setup/
+/outputs/
+/checkpoint/
+__pycache__/
+*.pyc
+/wandb/
+/swanlog/
+.DS_Store

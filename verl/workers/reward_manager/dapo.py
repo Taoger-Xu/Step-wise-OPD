@@ -92,7 +92,9 @@ class DAPORewardManager(AbstractRewardManager):
 
             data_source = data_item.non_tensor_batch[self.reward_fn_key]
 
-            extra_info = data_item.non_tensor_batch.get("extra_info", None) or {}
+            extra_info = dict(data_item.non_tensor_batch.get("extra_info", None) or {})
+            extra_info["valid_response_length"] = int(valid_response_length)
+            extra_info["max_resp_len"] = int(self.max_resp_len) if self.max_resp_len is not None else 20480
 
             result = self.compute_score(
                 data_source=data_source,

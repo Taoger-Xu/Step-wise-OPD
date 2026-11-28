@@ -2,7 +2,7 @@
 
 本仓库基于论文 [*SOD: Step-wise On-policy Distillation for Small Language Model Agents*](https://arxiv.org/abs/2605.07725) 及其[原始实现](https://github.com/YoungZ365/SOD)，复现 Qwen3 小模型的冷启动 SFT 与 SOD 训练。下文依次介绍研究背景、问题、方法、论文效果和复现流程。
 
-**本次复现模型：**[Qwen3-1.7B 冷启动 SFT（Hugging Face）](https://huggingface.co/Taoger-Xu/SOD-Qwen3-1.7B-SFT) · [SFT 训练曲线](https://swanlab.cn/@xujintao/SOD/runs/baxdrcv2/chart) · [SOD 训练曲线](https://swanlab.cn/@xujintao/SOD/runs/sod1p7b1/chart)
+**本次复现模型：**[Qwen3-1.7B 冷启动 SFT（Hugging Face）](https://huggingface.co/Taoger-Xu/SOD-Qwen3-1.7B-SFT) · [SOD Step 170 检查点（临时，`SOD-step170/` 子目录）](https://huggingface.co/Taoger-Xu/SOD-Qwen3-1.7B-SFT/tree/main/SOD-step170) · [SFT 训练曲线](https://swanlab.cn/@xujintao/SOD/runs/baxdrcv2/chart) · [SOD 训练曲线（Step 70 起）](https://swanlab.cn/@xujintao/SOD/runs/sod1p7bv3step70b/chart)
 
 ## 背景
 
@@ -41,11 +41,28 @@ SOD（Step-wise On-policy Distillation）在学生自己生成的多轮轨迹上
 | 1.7B | OPD | 43.86 | 37.04 | 31.73 | 32.45 | 36.27 |
 | 1.7B | **SOD** | **50.83** | **41.72** | **38.72** | **40.63** | **42.98** |
 
-### 本次复现状态
+### 本次复现结果
 
-本次使用 Qwen3-1.7B 学生和公开的 [SOD-GRPO_teacher-4B](https://huggingface.co/youngzhong/SOD-GRPO_teacher-4B) 教师。3K SFT 已完成 5 个 epoch、共 115 步；最终训练损失约为 0.143，合并后的模型位于 `outputs/qwen3_1p7b_sft_hf/`。[SFT 训练曲线](https://swanlab.cn/@xujintao/SOD/runs/baxdrcv2/chart)和[正在进行的 SOD 训练曲线](https://swanlab.cn/@xujintao/SOD/runs/sod1p7b1/chart)保存在 SwanLab。
+本次使用 Qwen3-1.7B 学生（自训练的 [3K 冷启动 SFT 模型](https://huggingface.co/Taoger-Xu/SOD-Qwen3-1.7B-SFT)，5 个 epoch、115 步，最终训练损失约 0.143）和公开的 [SOD-GRPO_teacher-4B](https://huggingface.co/youngzhong/SOD-GRPO_teacher-4B) 教师，在 6× A100 80GB 上进行 SOD 训练：每步 60 道题、每题 16 条轨迹，1 个 epoch 共 502 步，每 10 步在 AIME 2024 / AIME 2025（各 30 题、每题采样 32 次）上验证一次。
 
-SFT 脚本目前将同一份 3K 数据用于训练和损失验证，因此其 `val/loss` **不是独立测试集成绩**。本次复现尚未得到可与论文结果直接比较的独立基准成绩。
+截至 **Step 171 / 502（约 34%）**，最优成绩出现在 **Step 170**：
+
+| 模型 | 训练进度 | AIME 2024 | AIME 2025 | 两项平均 |
+| --- | ---: | ---: | ---: | ---: |
+| 本次 SFT（Step 0，同一验证口径） | – | 23.65 | 19.06 | 21.36 |
+| 本次 SOD Step 120 | 24% | 43.33 | 36.88 | 40.10 |
+| 本次 SOD Step 140 | 28% | 45.10 | 35.00 | 40.05 |
+| **本次 SOD Step 170（当前最优）** | **34%** | **46.15** | **36.67** | **41.41** |
+| 论文 1.7B OPD（完整 1 epoch） | 100% | 43.86 | 37.04 | 40.45 |
+| 论文 1.7B SOD（完整 1 epoch） | 100% | 50.83 | 41.72 | 46.28 |
+
+表中数值为 mean@32（每题 32 次采样的平均正确率，%），与论文 average@32 口径一致。Step 170 的 maj@32 为 55.85 / 43.63，best@32 为 74.25 / 67.15（AIME 2024 / AIME 2025）。
+
+说明：
+
+- 上述成绩来自训练脚本内置的验证流程，尚未用 `examples/SOD/eval/` 做独立评测，也尚未评测 GPQA 与 LiveCodeBench。
+- 训练过程中出现过两次崩溃，分别修复后从检查点恢复：Step 0–50 使用原始配置；Step 50–70 修正奖励（未作答的轨迹总奖励固定为 −2）并对过短步骤设置 OPD 权重下限，学习率 5e-7；Step 70 起修复工具调用解析（容错多余的 `<tool_call>` 前缀和 JSON 解析失败），取消步骤权重放大（`stepwise_delta=0`），设置 `stepwise_opd_coef=0.5`，学习率 3e-7。对应脚本为 `examples/SOD/run_sod_1p7b_6xa100{,_v2,_v3}.sh`。
+- SFT 脚本将同一份 3K 数据同时用于训练和损失验证，其 `val/loss` 不是独立测试集成绩。
 
 ## 复现流程
 
@@ -111,7 +128,7 @@ bash examples/SOD/eval/run_eval_livecodebench.sh
 
 ## 模型与原论文引用
 
-论文作者提供的模型：[SOD-0.6B](https://huggingface.co/youngzhong/SOD-0.6B)、[SOD-1.7B](https://huggingface.co/youngzhong/SOD-1.7B)、[SOD-GRPO_teacher-4B](https://huggingface.co/youngzhong/SOD-GRPO_teacher-4B)。本次复现的冷启动模型：[Qwen3-1.7B SFT](https://huggingface.co/Taoger-Xu/SOD-Qwen3-1.7B-SFT)；它尚未经独立基准评测。
+论文作者提供的模型：[SOD-0.6B](https://huggingface.co/youngzhong/SOD-0.6B)、[SOD-1.7B](https://huggingface.co/youngzhong/SOD-1.7B)、[SOD-GRPO_teacher-4B](https://huggingface.co/youngzhong/SOD-GRPO_teacher-4B)。本次复现的冷启动模型：[Qwen3-1.7B SFT](https://huggingface.co/Taoger-Xu/SOD-Qwen3-1.7B-SFT)；当前最优的 SOD Step 170 检查点临时放在同一仓库的 [`SOD-step170/`](https://huggingface.co/Taoger-Xu/SOD-Qwen3-1.7B-SFT/tree/main/SOD-step170) 子目录。
 
 原 README 中的论文引用保留如下：
 

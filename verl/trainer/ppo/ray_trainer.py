@@ -414,15 +414,19 @@ def compute_stepwise_opd_weights(
             d_values.append(d_k)
             n_tokens_per_step.append(int(n_tokens))
 
-        # Compute w_k via cumulative product of adjacent ratios
+        # Compute w_k via cumulative product of adjacent ratios (with short-segment anti-cancellation floor)
         K = len(d_values)
         w_values = [1.0]  # w_1 = 1
+        short_floor_enable = os.environ.get("SOD_SHORT_STEP_FLOOR_ENABLE", "1") == "1"
+        short_min_tokens = int(os.environ.get("SOD_SHORT_STEP_MIN_TOKENS", "16"))
         if K > 1:
             cum_prod = 1.0
             for u in range(K - 1):
                 ratio = (d_values[u] + epsilon) / (d_values[u + 1] + epsilon)
                 cum_prod *= ratio
                 w_k = min(cum_prod, 1.0 + delta)
+                if short_floor_enable and n_tokens_per_step[u + 1] < short_min_tokens:
+                    w_k = max(w_k, 1.0)
                 w_values.append(w_k)
 
         # Broadcast w_k to all tokens in step k
@@ -1666,6 +1670,19 @@ class RayPPOTrainer:
                                 dump_path=rollout_data_dir,
                             )
 
+                # Save checkpoint BEFORE validation so scheduled shutdowns during long _validate() never lose the completed step
+                esi_close_to_expiration = should_save_ckpt_esi(
+                    max_steps_duration=self.max_steps_duration,
+                    redundant_time=self.config.trainer.esi_redundant_time,
+                )
+                if self.config.trainer.save_freq > 0 and (
+                    is_last_step or self.global_steps % self.config.trainer.save_freq == 0 or esi_close_to_expiration
+                ):
+                    if esi_close_to_expiration:
+                        print("Force saving checkpoint: ESI instance expiration approaching.")
+                    with marked_timer("save_checkpoint", timing_raw, color="green"):
+                        self._save_checkpoint()
+
                 # validate
                 if (
                     self.val_reward_fn is not None
@@ -1677,26 +1694,6 @@ class RayPPOTrainer:
                         if is_last_step:
                             last_val_metrics = val_metrics
                     metrics.update(val_metrics)
-
-                # Check if the ESI (Elastic Server Instance)/training plan is close to expiration.
-                esi_close_to_expiration = should_save_ckpt_esi(
-                    max_steps_duration=self.max_steps_duration,
-                    redundant_time=self.config.trainer.esi_redundant_time,
-                )
-                # Check if the conditions for saving a checkpoint are met.
-                # The conditions include a mandatory condition (1) and
-                # one of the following optional conditions (2/3/4):
-                # 1. The save frequency is set to a positive value.
-                # 2. It's the last training step.
-                # 3. The current step number is a multiple of the save frequency.
-                # 4. The ESI(Elastic Server Instance)/training plan is close to expiration.
-                if self.config.trainer.save_freq > 0 and (
-                    is_last_step or self.global_steps % self.config.trainer.save_freq == 0 or esi_close_to_expiration
-                ):
-                    if esi_close_to_expiration:
-                        print("Force saving checkpoint: ESI instance expiration approaching.")
-                    with marked_timer("save_checkpoint", timing_raw, color="green"):
-                        self._save_checkpoint()
 
                 with marked_timer("stop_profile", timing_raw):
                     next_step_profile = (

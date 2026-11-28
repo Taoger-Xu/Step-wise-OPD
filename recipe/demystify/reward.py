@@ -58,7 +58,11 @@ class CustomSandboxFusionTool(SandboxFusionTool):
             break
         code = "\n".join(lines)
 
-        timeout = parameters.get("timeout", self.default_timeout)
+        # Model-provided arguments must not extend the configured execution limit.
+        try:
+            timeout = min(max(float(parameters.get("timeout", self.default_timeout)), 1.0), self.default_timeout)
+        except (TypeError, ValueError):
+            timeout = self.default_timeout
         language = parameters.get("language", self.default_language)
         if not isinstance(code, str):
             code = str(code)
@@ -190,6 +194,36 @@ def compute_score_outcome_reward(data_source, solution_str, ground_truth, extra_
     if result["score"] < 0:
         tool_call_reward = 0
         result["score"] = float(min(-0.6, result["score"] + tool_call_reward))
+    if result["pred"] is None:
+        result["pred"] = ""
+    return result
+
+
+def compute_score_strict_outcome(data_source, solution_str, ground_truth, extra_info):
+    """Strict outcome reward without tool-turn bonus and with early-EOS forfeiture penalty."""
+    ds = (data_source or "").lower()
+    if 'code' in ds:
+        result = code_math.compute_score(solution_str, ground_truth)
+    else:
+        result = math_dapo.compute_score(solution_str=solution_str, ground_truth=ground_truth, strict_box_verify=True)
+    extra_info = extra_info or {}
+    raw_pred = result.get("pred")
+    has_answer = raw_pred is not None and str(raw_pred).strip() != ""
+    if result["score"] < 0 and not has_answer:
+        valid_len = int(extra_info.get("valid_response_length", 0))
+        max_len = int(extra_info.get("max_resp_len", 20480))
+        buffer_len = 1024
+        if valid_len > 0 and max_len > buffer_len:
+            expected_len = max_len - buffer_len
+            if valid_len <= expected_len:
+                result["score"] = -2.0
+            elif valid_len < max_len:
+                exceed = valid_len - expected_len
+                result["score"] = float(-2.0 + (exceed / buffer_len))
+            else:
+                result["score"] = -1.0
+        else:
+            result["score"] = -2.0
     if result["pred"] is None:
         result["pred"] = ""
     return result

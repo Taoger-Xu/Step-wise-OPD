@@ -212,6 +212,16 @@ class TaskRunner:
             config: Training configuration object containing all parameters needed
                    for setting up and running the PPO training process.
         """
+        # Isolated hardware stress probes replace rollout only in their own output directory.
+        # Install inside this Ray actor; driver-side patches do not propagate to workers.
+        if os.environ.get("SOD_ISOLATED_MEMORY_PROBE") == "1":
+            from pathlib import Path
+            from scripts.sod_memory_probe import install_probe_patch
+
+            if "memory_probes" not in Path(config.trainer.default_local_dir).parts:
+                raise ValueError("Synthetic memory probes must use an isolated memory_probes directory")
+            install_probe_patch()
+
         # Print the initial configuration. `resolve=True` will evaluate symbolic values.
         from pprint import pprint
 

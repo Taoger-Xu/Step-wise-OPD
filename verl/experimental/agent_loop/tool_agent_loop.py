@@ -154,26 +154,42 @@ class ToolAgentLoop(AgentLoopBase):
             if self.max_user_turns and user_turns >= self.max_user_turns:
                 break
 
-            # no tool calls
-            _, tool_calls = await self.tool_parser.extract_tool_calls(response_ids)
+            # extract tool calls (with non-fatal recovery if malformed <tool_call> tags were emitted)
+            turn_content_wo_tc, tool_calls = await self.tool_parser.extract_tool_calls(response_ids)
             if not tool_calls:
-                break
+                raw_turn_text = await self.loop.run_in_executor(None, self.tokenizer.decode, response_ids)
+                if "<tool_call>" in raw_turn_text and "</tool_call>" in raw_turn_text and "\boxed{" not in raw_turn_text:
+                    tool_responses = [
+                        ToolResponse(
+                            text="Tool call JSON parse error: malformed <tool_call> arguments. Please either send valid JSON or directly compute and write your final answer in \boxed{}."
+                        )
+                    ]
+                else:
+                    break
+            else:
+                # call tools
+                tasks = []
+                for tool_call in tool_calls[: self.max_parallel_calls]:
+                    tasks.append(self._call_tool(tool_call, tools_kwargs))
+                with simple_timer("tool_calls", metrics):
+                    tool_results = await asyncio.gather(*tasks)
+                total_tool_calls += len(tool_results)
+                if any(isinstance(item, Exception) for item in tool_results):
+                    break
 
-            # call tools
-            tasks = []
-            for tool_call in tool_calls[: self.max_parallel_calls]:
-                tasks.append(self._call_tool(tool_call, tools_kwargs))
-            with simple_timer("tool_calls", metrics):
-                tool_results = await asyncio.gather(*tasks)
-            total_tool_calls += len(tool_results)
-            if any(isinstance(item, Exception) for item in tool_results):
-                break
+                tool_responses = []
+                for tool_response, error_flag in tool_results:
+                    if not error_flag:
+                        total_tool_success += 1
+                    tool_responses.append(tool_response)
 
-            tool_responses = []
-            for tool_response, error_flag in tool_results:
-                if not error_flag:
-                    total_tool_success += 1
-                tool_responses.append(tool_response)
+            # Convergence hint when approaching max_assistant_turns so rollouts conclude with oxed{} instead of getting cut off
+            if self.max_assistant_turns and assistant_turns >= self.max_assistant_turns - 2 and tool_responses:
+                rem = max(1, self.max_assistant_turns - assistant_turns)
+                if rem == 1:
+                    hint = "\n\n[System Notice: Final turn remaining. Do NOT call any more tools; synthesize your results and output the final answer in \\boxed{} now.]"
+                    last_tr = tool_responses[-1]
+                    last_tr.text = (last_tr.text or "") + hint
 
             # Extract messages and update multi_modal_data
             tool_messages = []
