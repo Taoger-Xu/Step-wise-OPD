@@ -8,3 +8,7 @@ __pycache__/
 /wandb/
 /swanlog/
 .DS_Store
+
+/node_modules/
+/site/.vitepress/dist/
+/site/.vitepress/cache/

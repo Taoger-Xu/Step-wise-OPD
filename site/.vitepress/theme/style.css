@@ -1,0 +1,7 @@
+:root{--vp-c-brand-1:#087367;--vp-c-brand-2:#07665d;--vp-c-brand-3:#087367}
+.dark{--vp-c-brand-1:#62e5cd;--vp-c-brand-2:#41bfa7}
+.VPHome{background:radial-gradient(ellipse at 75% 16%,#12bc9917,transparent 45%)}
+.VPHome .VPImage{max-width:92%;max-height:none;border-radius:20px;box-shadow:0 22px 54px #062d4121}
+.VPHome .vp-doc{max-width:1152px;margin:auto}
+.VPHome .vp-doc table{display:table;width:100%;font-variant-numeric:tabular-nums}
+@media(max-width:640px){.VPHome .vp-doc table{display:block}.VPHome .VPImage{max-width:80%}}

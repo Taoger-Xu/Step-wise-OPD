@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 340" width="580" height="340">
+<title>AIME 2024 与 2025 的 mean@32 均值，四个已记录的检查点</title>
+<rect width="580" height="340" rx="20" fill="#102438"/>
+<g font-family="Arial,sans-serif" fill="#c2d6e4">
+<text x="32" y="42" font-size="17" letter-spacing="2">AIME 24 + 25   /   MEAN@32</text>
+<text x="30" y="102" fill="#68efd1" font-weight="bold" font-size="52">+20.05<tspan font-size="23"> pp</tspan></text>
+<text x="548" y="98" text-anchor="end" font-size="17">SFT → STEP 170</text>
+<path stroke="#355164" d="M32 125H548 M32 280H548"/>
+<path fill="#65839d" d="M49 280v-64.08h76V280z M183 280V159.7h76V280z M317 280V159.85h76V280z"/>
+<path fill="#68efd1" d="M451 280V155.77h76V280z"/>
+<g text-anchor="middle" font-size="20" fill="white" font-weight="bold">
+<text x="87" y="206">21.36%</text><text x="221" y="150">40.10%</text><text x="355" y="150">40.05%</text><text x="489" y="146">41.41%</text>
+</g><g text-anchor="middle" font-size="17">
+<text x="87" y="310">SFT</text><text x="221" y="310">Step 120</text><text x="355" y="310">Step 140</text><text x="489" y="310">Step 170</text>
+</g></g></svg>
