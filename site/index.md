@@ -10,6 +10,7 @@ hero:
   actions:
     - {theme: brand, text: 了解蒸馏原理, link: /method}
     - {theme: alt, text: 阅读训练手记, link: /post}
+    - {theme: alt, text: 面试笔记, link: /interview}
     - {theme: alt, text: GitHub 仓库, link: "https://github.com/Taoger-Xu/Step-wise-OPD"}
 features:
   - icon: {src: /card0.svg, width: 28, height: 28}
