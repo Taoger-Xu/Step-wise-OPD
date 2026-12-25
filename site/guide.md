@@ -24,7 +24,7 @@ export SAVE_PATH=/path/to/sft_checkpoints
 bash examples/SOD/run_sft.sh optim.lr=5e-5
 ```
 
-本次 1.7B 复现使用 8 张 GPU、全局 batch 128、每卡 micro batch 16、序列并行 4、最大长度 32,768、右截断、学习率 `5e-5`、5 个 epoch。当前脚本每 10 步保存一次且只保留最近 1 个检查点；多卡通信在本机设置了 `NCCL_P2P_DISABLE=1`。
+本次 1.7B 冷启动使用 8 张 GPU、全局 batch 128、每卡 micro batch 16、序列并行 4、最大长度 32,768、右截断、学习率 `5e-5`、5 个 epoch。当前脚本每 10 步保存一次且只保留最近 1 个检查点；多卡通信在本机设置了 `NCCL_P2P_DISABLE=1`。
 
 ### 3. 合并 SFT 检查点
 
@@ -75,7 +75,7 @@ bash examples/SOD/eval/run_eval_livecodebench.sh
 
 ## 模型与原论文引用
 
-论文作者提供的模型：[SOD-0.6B](https://huggingface.co/youngzhong/SOD-0.6B)、[SOD-1.7B](https://huggingface.co/youngzhong/SOD-1.7B)、[SOD-GRPO_teacher-4B](https://huggingface.co/youngzhong/SOD-GRPO_teacher-4B)。本次复现的冷启动模型：[Qwen3-1.7B SFT](https://huggingface.co/Taoger-Xu/SOD-Qwen3-1.7B-SFT)；当前最优的 SOD Step 170 检查点临时放在同一仓库的 [`SOD-step170/`](https://huggingface.co/Taoger-Xu/SOD-Qwen3-1.7B-SFT/tree/main/SOD-step170) 子目录。
+论文作者提供的模型：[SOD-0.6B](https://huggingface.co/youngzhong/SOD-0.6B)、[SOD-1.7B](https://huggingface.co/youngzhong/SOD-1.7B)、[SOD-GRPO_teacher-4B](https://huggingface.co/youngzhong/SOD-GRPO_teacher-4B)。本项目的冷启动模型：[Qwen3-1.7B SFT](https://huggingface.co/Taoger-Xu/SOD-Qwen3-1.7B-SFT)；当前最优的 SOD Step 170 检查点临时放在同一仓库的 [`SOD-step170/`](https://huggingface.co/Taoger-Xu/SOD-Qwen3-1.7B-SFT/tree/main/SOD-step170) 子目录。
 
 原 README 中的论文引用保留如下：
 

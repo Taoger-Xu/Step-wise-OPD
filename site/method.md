@@ -26,7 +26,7 @@ SOD（Step-wise On-policy Distillation）在学生自己生成的多轮轨迹上
 
 ## 论文效果
 
-下表是**原论文**的 average@32 结果，并非本次复现的评测成绩。这里只列出与方法对比最直接的 SFT、普通 OPD 和 SOD；完整基线见[论文第 5 节](https://arxiv.org/html/2605.07725v3#S5)。
+下表是**原论文**的 average@32 结果，并非本项目的评测成绩。这里只列出与方法对比最直接的 SFT、普通 OPD 和 SOD；完整基线见[论文第 5 节](https://arxiv.org/html/2605.07725v3#S5)。
 
 | 学生 | 方法 | AIME 2024 | AIME 2025 | GPQA | LiveCodeBench | 四项平均 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |

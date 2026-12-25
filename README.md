@@ -1,5 +1,7 @@
 # Step-wise OPD · 让小模型学会用工具解题
 
+[**访问项目网站 ↗**](https://taoger-xu.github.io/Step-wise-OPD/) · [技术博客](https://taoger-xu.github.io/Step-wise-OPD/post.html) · [实验结果](https://taoger-xu.github.io/Step-wise-OPD/results.html)
+
 **[项目简介](#项目简介) · [技术博客](#技术博客) · [训练流程](#训练流程) · [实验结果](#实验结果) · [快速开始](#快速开始)**
 
 [![Model](https://img.shields.io/badge/Hugging_Face-Qwen3_1.7B-fac84b)](https://huggingface.co/Taoger-Xu/SOD-Qwen3-1.7B-SFT)
