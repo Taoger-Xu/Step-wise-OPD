@@ -1,7 +1,7 @@
 # Step-wise OPD 面试笔记
 
 [01 项目介绍 · 已复盘](#intro)　/　[02 冷启动 SFT · 已复盘](#sft)　/　[03 组内奖励 · 待回答](#group)
-[04 训练链路](#pipeline)　/　[05 三次前向计算](#logprobs)　/　[06 工具掩码 · 待回答](#mask)
+[04 训练链路](#pipeline)　/　[05 三次前向计算](#logprobs)　/　[06 工具掩码 · 已复盘](#mask)　/　[07 掩码练习 · 待回答](#mask-example)
 
 ## 01　如何用一分钟介绍这个项目？ {#intro}
 
@@ -124,4 +124,35 @@ ratio = (new_logp - old_logp).exp()
 
 ## 06　工具返回值为什么要保留又要掩码？ {#mask}
 
-**待回答**　Python 返回的数字已经在上下文里，为什么计算学生策略损失时还要把这些 Token 的 response mask 设为 0？
+> Python 给出一次 `56088`，学生又在最终答案里写了一次 `56088`。这两处数字都在上下文中，为什么只有第二处直接参与策略损失？
+
+### 从生成者判断
+
+| 片段 | 来源 | 后续生成可以看到 | response_mask |
+| --- | --- | --- | --- |
+| `print(123 * 456)` | 学生动作 | 是 | 1 |
+| `56088` | 沙箱观察 | 是 | 0 |
+| `最终答案为 56088` | 学生动作 | 是 | 1 |
+
+学生需要看到沙箱结果，才能决定下一步是检查、重试还是提交答案。response mask 控制哪些位置直接贡献策略损失，不会把工具观察从上下文里删除。后续动作的损失仍可通过模型对观察的处理反向传播。
+
+### 求导后为零的是哪一项？
+
+固定一条采样轨迹，假设环境不共享学生参数。给定历史 h 和动作 a，沙箱返回观察 o 的条件分布不显式依赖学生参数 θ。
+
+```text
+∇θ log P_env(o | h, a) = 0
+∇θ log pθ(τ) = Σ 学生动作位置 ∇θ log πθ(a | h)
+```
+
+这不意味着环境对训练没有影响。换一个工具参数，就可能得到不同的观察、后续动作和回报。回报仍会影响优势估计。
+
+### 漏掉掩码会怎样？
+
+如果把工具输出当作动作，PPO 会用学生对环境文本的生成概率构造策略比率，奖励或惩罚它“生成”自己没有采样过的内容。OPD 也会对这些位置计算师生概率差。项目还用掩码切分推理步骤，漏标整段工具输出可能合并相邻步骤，让较长的观察文本影响蒸馏权重。
+
+[Agent Loop 拼接观察与掩码](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/verl/experimental/agent_loop/tool_agent_loop.py#L262-L268) · [PPO 损失](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/verl/workers/actor/dp_actor.py#L445-L453) · [逐步权重](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/verl/trainer/ppo/ray_trainer.py#L391-L432)
+
+## 07　工具调用报错时，哪些 Token 应该参与训练？ {#mask-example}
+
+**待回答**　学生生成了一段有语法错误的 Python 代码，沙箱返回错误信息，学生再生成修正后的代码。三段文本的 response mask 分别应该是什么？为什么？
