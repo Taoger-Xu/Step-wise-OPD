@@ -2,6 +2,7 @@
 
 [01 项目介绍 · 已复盘](#intro)　/　[02 冷启动 SFT · 已复盘](#sft)　/　[03 组内奖励 · 待回答](#group)
 [04 训练链路](#pipeline)　/　[05 三次前向计算](#logprobs)　/　[06 工具掩码 · 已复盘](#mask)　/　[07 蒸馏权重 · 已复盘](#weight)　/　[08 效果归因 · 已复盘](#evidence)　/　[09 性能瓶颈 · 已复盘](#latency)
+[10 FSDP 与 Ulysses SP](#parallel)
 
 ## 01　如何用一分钟介绍这个项目？ {#intro}
 
@@ -221,3 +222,29 @@ Agent Loop 分别累计每条轨迹的生成时间和工具调用时间，并记
 - **P95 的样本单位**　按训练步统计整批生成时间，与按轨迹统计单条耗时，是两个不同指标。[训练器](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/verl/trainer/ppo/ray_trainer.py#L1491-L1497)记录整批生成时间，[Agent Loop](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/verl/experimental/agent_loop/agent_loop.py#L762-L799)汇总各阶段的最小值、均值、最大值和最慢样本。仅靠这些汇总值无法反推出单轨迹 P95。
 - **超时边界**　[工具参数限制](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/recipe/demystify/reward.py#L61-L70)配合当前配置将代码运行预算限制在 10 秒以内。[HTTP 超时](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/verl/utils/reward_score/sandbox_fusion/utils.py#L115-L128)另计编译、运行和接口余量。排队、重试和多轮调用都会增加总耗时。
 - **归因边界**　训练前后期的差异还受到生成长度、工具调用次数和模型能力变化的影响。要估计优化本身的收益，可以固定模型、题集、并发度和采样配置，对比改动前后版本，同时检查超时率和最终正确率，避免靠提前截断换取更低延迟。
+
+## 10　模型权重能放进单卡，为什么还用 FSDP 和 Ulysses SP？ {#parallel}
+
+只按 BF16 权重估算，1.7B 学生和 4B 教师合计约 11.4 GB。训练还要给学生梯度、优化器状态、长序列激活和通信缓冲区留空间。教师冻结，无需维护训练用的梯度和优化器状态。Rollout 阶段还要考虑 KV Cache，各阶段的峰值要分别看。
+
+### FSDP 分摊训练状态
+
+普通数据并行通常每卡保留完整模型、梯度和优化器状态。FSDP 的 FULL_SHARD 模式把三者分片保存。计算某个被包装的模块时，用 All-Gather 临时收齐该模块的参数，算完再释放完整副本。反向传播时按需重新收集参数，用 Reduce-Scatter 汇总梯度并分片，各卡更新自己的分片。省下常驻显存的代价是额外通信。
+
+### Ulysses SP 分摊长序列激活
+
+以 23,040 个 Token、两张卡、8 个查询头为例。头数仅用于说明数据布局。
+
+| 阶段 | GPU 0 | GPU 1 |
+| --- | --- | --- |
+| 注意力前 | 前半序列 × 8 头 | 后半序列 × 8 头 |
+| 第一次 All-to-All 后 | 全序列 × 前 4 头 | 全序列 × 后 4 头 |
+| 注意力后反向交换 | 前半序列 × 8 头 | 后半序列 × 8 头 |
+
+每个头仍能按因果掩码访问完整的历史。两张卡分摊计算和部分激活存储，整个模型的显存峰值不会因此精确减半。
+
+### 六卡如何组合
+
+[六卡训练脚本](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/examples/SOD/run_sod_1p7b_6xa100_v3.sh#L47-L61)配置 Actor 的 SP 为 2，六卡组成三个序列并行组，每组两卡协作处理一份数据。按默认 fsdp_size=-1，Actor 的模型状态跨六卡分片。两套分组复用同一批 GPU。vLLM 的 TP=2 属于生成阶段，不能和训练 SP 相乘计算卡数。
+
+[设备分组](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/verl/workers/fsdp_workers.py#L136-L156) · [序列与注意力头交换](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/verl/utils/ulysses.py#L62-L105)
