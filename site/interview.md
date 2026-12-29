@@ -2,7 +2,7 @@
 
 [01 项目介绍 · 已复盘](#intro)　/　[02 冷启动 SFT · 已复盘](#sft)　/　[03 组内奖励 · 待回答](#group)
 [04 训练链路](#pipeline)　/　[05 三次前向计算](#logprobs)　/　[06 工具掩码 · 已复盘](#mask)　/　[07 蒸馏权重 · 已复盘](#weight)　/　[08 效果归因 · 已复盘](#evidence)　/　[09 性能瓶颈 · 已复盘](#latency)
-[10 FSDP 与 Ulysses SP](#parallel)
+[10 FSDP 与 Ulysses SP](#parallel)　/　[11 GAE 广义优势估计](#gae)
 
 ## 01　如何用一分钟介绍这个项目？ {#intro}
 
@@ -248,3 +248,36 @@ Agent Loop 分别累计每条轨迹的生成时间和工具调用时间，并记
 [六卡训练脚本](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/examples/SOD/run_sod_1p7b_6xa100_v3.sh#L47-L61)配置 Actor 的 SP 为 2，六卡组成三个序列并行组，每组两卡协作处理一份数据。按默认 fsdp_size=-1，Actor 的模型状态跨六卡分片。两套分组复用同一批 GPU。vLLM 的 TP=2 属于生成阶段，不能和训练 SP 相乘计算卡数。
 
 [设备分组](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/verl/workers/fsdp_workers.py#L136-L156) · [序列与注意力头交换](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/verl/utils/ulysses.py#L62-L105)
+
+## 11　GAE 如何给一次错误调用和后续纠错分配优势？ {#gae}
+
+GAE（Generalized Advantage Estimation，广义优势估计）用当前及后续的时序差分误差估计动作相对预期的好坏。这里以经典 Actor-Critic PPO 为例。项目实际用 GRPO 计算基础优势，再叠加逐步骤蒸馏信号。
+
+### 三步算例
+
+把多轮工具推理简化成三个动作，最终答对得 1，中间奖励为 0。假设折扣 γ = 1，衰减参数 λ = 0.5，终止状态价值为 0。表中的价值由假想 Critic 提供，优势未经标准化。
+
+| 动作 | 动作前 V | 动作后 V | 即时奖励 | TD 误差 δ | GAE 优势 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 将 456 误写为 455 | 0.8 | 0.2 | 0 | −0.6 | −0.25 |
+| 发现错误并重新调用 | 0.2 | 0.8 | 0 | +0.6 | +0.7 |
+| 提交正确答案 | 0.8 | 0 | 1 | +0.2 | +0.2 |
+
+先算每步预测的变化，再从后往前累积。
+
+```text
+δₜ = rₜ + γ V(sₜ₊₁) − V(sₜ)
+Aₜ = δₜ + γ λ Aₜ₊₁
+
+A₃ = 0.2
+A₂ = 0.6 + 0.5 × 0.2 = 0.7
+A₁ = −0.6 + 0.5 × 0.7 = −0.25
+```
+
+即使最终答对，第一次调用仍可能得到负优势。这依赖 Critic 能否识别错误后的价值下降，也取决于 λ。完整终止轨迹取 λ = 1 时，第一步优势会变成 1 − 0.8 = +0.2。
+
+### 面试要点
+
+γ 决定未来奖励的折扣，λ 决定后续 TD 误差在当前优势估计中的权重。λ 越小通常越依赖 Critic 的短期预测，方差较低但可能引入更多偏差。λ 越大越接近实际采样回报减去价值基线，通常方差更高。
+
+[verl 的 GAE 反向递推与观察掩码](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/verl/trainer/ppo/core_algos.py#L238-L257) · [项目的 GRPO 配置](https://github.com/Taoger-Xu/Step-wise-OPD/blob/main/examples/SOD/run_sod.sh#L44)
